@@ -25,3 +25,18 @@
 [submodule "dep/verilog-ethernet"]
 	path = dep/verilog-ethernet
 	url = https://github.com/alexforencich/verilog-ethernet.git
+[submodule "dep/bluejpeg"]
+	path = dep/bluejpeg
+	url = https://github.com/timksf/bluejpeg.git
+[submodule "dep/bluemipi"]
+	path = dep/bluemipi
+	url = https://github.com/timksf/bluemipi.git
+[submodule "dep/bluei2c"]
+	path = dep/bluei2c
+	url = https://github.com/timksf/bluei2c.git
+[submodule "dep/bluetech"]
+	path = dep/bluetech
+	url = https://github.com/timksf/bluetech.git
+[submodule "dep/bluehdmi"]
+	path = dep/bluehdmi
+	url = https://github.com/timksf/bluehdmi.git
