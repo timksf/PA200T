@@ -1,0 +1,3 @@
+hdl/build/
+hdl/.deps
+.bsv_tools
