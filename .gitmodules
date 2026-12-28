@@ -46,3 +46,6 @@
 [submodule "dep/projectarchos"]
 	path = dep/projectarchos
 	url = https://github.com/timksf/projectarchos.git
+[submodule "dep/blueddr"]
+	path = dep/blueddr
+	url = https://github.com/timksf/blueddr.git
