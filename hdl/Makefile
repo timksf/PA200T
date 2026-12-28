@@ -44,6 +44,9 @@ CXX_NO_OPT := 1
 # Custom defines added to compile steps
 # EXTRA_FLAGS+=-D "BENCHMARK=1"
 
+# the camera and UDP register maps together exceed the default elaboration step limit
+EXTRA_FLAGS+=-steps-max-intervals 120
+
 # NO_UDP=1 builds without the UDP/RGMII subsystem (pins tied off)
 ifneq ($(NO_UDP),)
 EXTRA_FLAGS+=-D PA200T_NO_UDP
@@ -64,6 +67,11 @@ endif
 # PART := xcku3p-ffvb676-2-e
 PART=xc7a200tfbg484-2
 SCRIPT := $(CURDIR)/src/script/synth.tcl
+
+# Technology cells and Xilinx primitives (bluetech), before the libraries so its packages come first on the path.
+# BlueJ still brings its own bluexlnx for BSCANE2/BUFGCE.
+TECH := xilinx/series7
+include $(CURDIR)/../dep/bluetech/BlueTech.mk
 
 # Do not change: Load libraries such as BlueAXI or BlueLib
 ifneq ("$(wildcard $(CURDIR)/libraries/*/*.mk)", "")

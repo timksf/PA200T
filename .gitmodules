@@ -40,3 +40,9 @@
 [submodule "dep/bluehdmi"]
 	path = dep/bluehdmi
 	url = https://github.com/timksf/bluehdmi.git
+[submodule "dep/blueethernet"]
+	path = dep/blueethernet
+	url = https://github.com/timksf/blueethernet.git
+[submodule "dep/projectarchos"]
+	path = dep/projectarchos
+	url = https://github.com/timksf/projectarchos.git

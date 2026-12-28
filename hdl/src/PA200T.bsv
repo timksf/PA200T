@@ -7,7 +7,7 @@ import DefaultValue :: *;
 
 import BlueJ :: *;
 import BlueAXI :: *;
-import BlueXLNX :: *;
+import BlueXilinx :: *;
 import Axi4Lite :: *;
 
 import PA200T_JTAG :: *;
@@ -15,6 +15,9 @@ import PA200T_UART :: *;
 import PA200T_ETH  :: *;
 import PA200T_BUS  :: *;
 import PA200T_PLL  :: *;
+import PA200T_CAM  :: *;
+import CamUdp     :: *;
+import PA200T_PADS :: *;
 
 // Build without the UDP subsystem with `make ... NO_UDP=1`, the RGMII outputs are then tied low and the ETH/UDP_TRAFFIC bus regions answer DECERR.
 `ifdef PA200T_NO_UDP
@@ -54,30 +57,36 @@ interface PA200T_ifc;
 
     (* prefix="GPIO" *)             interface   GPIOPins    gpio;
 
+    //OV5640 camera on J4
+    (* prefix="mipi" *)             interface   PA200T_MIPI_ifc mipi;
+
 endinterface
 
 (* no_default_clock *)
-module [Module] mkPA200T_Top#(Clock tck, Clock clk_p, Clock clk_n, Clock rgmii_rxc)(PA200T_ifc);
-    let inst <- wrap_diff_clk(mkPA200T_Clocks(tck, rgmii_rxc, False, pa200t_use_udp), clk_p, clk_n);
+module [Module] mkPA200T_Top#(Clock tck, Clock clk_p, Clock clk_n, Clock rgmii_rxc, Clock mipi_clk_p, Clock mipi_clk_n)(PA200T_ifc);
+    let inst <- wrap_diff_clk(mkPA200T_Clocks(tck, rgmii_rxc, mipi_clk_p, mipi_clk_n, False, pa200t_use_udp), clk_p, clk_n);
     return inst;
 endmodule
 
 // Takes the 200 MHz board clock. The design runs on the PLL's 125 MHz, which is also the RGMII GTX clock, 200 MHz only feeds the IDELAYCTRL.
-module [Module] mkPA200T_Clocks#(Clock tck, Clock rgmii_rxc, Bool use_bscane2, Bool use_udp)(PA200T_ifc);
+module [Module] mkPA200T_Clocks#(Clock tck, Clock rgmii_rxc, Clock mipi_clk_p, Clock mipi_clk_n, Bool use_bscane2, Bool use_udp)(PA200T_ifc);
     let clk_200 <- exposeCurrentClock;
     let i_pll   <- mkPA200T_PLL(clk_200);
-    let inst    <- mkPA200T(tck, rgmii_rxc, use_bscane2, use_udp, clk_200, i_pll.rst_200, i_pll.clk_125_90, clocked_by i_pll.clk_125, reset_by i_pll.rst_125);
+    let inst    <- mkPA200T(tck, rgmii_rxc, mipi_clk_p, mipi_clk_n, use_bscane2, use_udp, clk_200, i_pll.rst_200, i_pll.clk_125_90, i_pll.clk_cam, clocked_by i_pll.clk_125, reset_by i_pll.rst_125);
     return inst;
 endmodule
 
 module [Module] mkPA200T#(
     Clock tck,
     Clock rgmii_rxc,
+    Clock mipi_clk_p,
+    Clock mipi_clk_n,
     Bool  use_bscane2,
     Bool  use_udp,
     Clock clk_200,
     Reset rst_200,
-    Clock clk_125_90
+    Clock clk_125_90,
+    Clock clk_cam
 )(PA200T_ifc);
 
     let sys_clk     <- exposeCurrentClock;
@@ -85,7 +94,7 @@ module [Module] mkPA200T#(
 
     let trstn       <- mkAsyncResetFromCR(2, tck);
 
-    IOBUFs_ifc#(24) i_gpio_pads <- mkIOBUFs(defaultValue);
+    IOBUFs_ifc#(24) i_gpio_pads <- iobufs(defaultValue);
     PA200T_UART_ifc i_uart      <- mkPA200T_UART;
     PA200T_MDIO_ifc i_mdio      <- mkPA200T_MDIO;
     
@@ -105,8 +114,12 @@ module [Module] mkPA200T#(
     Axi4LiteSlaveFab_ifc#(32, 32) i_eth     = ?;
     Axi4LiteSlaveFab_ifc#(32, 32) i_traffic = ?;
 
+    //camera, it brings its own IDELAYCTRL only when the UDP subsystem does not provide one
+    PA200T_CAM_ifc i_cam <- mkPA200T_CAM(mipi_clk_p, mipi_clk_n, clk_cam, clk_200, clk_200, rst_200, !use_udp);
+
     if(use_udp) begin
-        i_udp       <- mkPA200T_UDP(clk_125_90, rgmii_rxc, clk_200, rst_200, pa200t_rx_idelay_taps);
+        CamUdp_ifc i_cam_udp <- mkCamUdp(i_cam.stream);
+        i_udp       <- mkPA200T_UDP(clk_125_90, rgmii_rxc, clk_200, rst_200, pa200t_rx_idelay_taps, i_cam.stream_enable, i_cam_udp.tx_header, i_cam_udp.tx_payload);
         i_eth       = i_udp.eth;
         i_traffic   = i_udp.traffic;
     end else begin
@@ -119,17 +132,18 @@ module [Module] mkPA200T#(
         axi4_lite_slave_fab(i_uart.s_rd, i_uart.s_wr),
         axi4_lite_slave_fab(i_mdio.s_rd, i_mdio.s_wr),
         i_eth,
-        i_traffic
+        i_traffic,
+        i_cam.csr
     );
 
     mkConnection(axi4_lite_master_fab(i_jtag.m_axil_rd, i_jtag.m_axil_wr), i_bus);
 
     //the pads let the board pins of the system clock leave the top, the PLL clock itself is not a top-level clock
-    ReadOnly#(Bit#(2)) p_leds     <- mkOBUFs(defaultValue, i_jtag.leds);
-    ReadOnly#(Bit#(1)) p_uart_tx  <- mkOBUF(defaultValue, i_uart.tx);
-    ReadOnly#(Bit#(1)) p_phy_rstn <- mkOBUF(defaultValue, pack(i_mdio.phy_rstn));
-    ReadOnly#(Bit#(1)) p_mdc      <- mkOBUF(defaultValue, i_mdio.mdc);
-    IBUF_ifc           p_uart_rx  <- mkIBUF(defaultValue, clk_200);
+    ReadOnly#(Bit#(2)) p_leds     <- pad_out(i_jtag.leds);
+    ReadOnly#(Bit#(1)) p_uart_tx  <- pad_out(i_uart.tx);
+    ReadOnly#(Bit#(1)) p_phy_rstn <- pad_out(pack(i_mdio.phy_rstn));
+    ReadOnly#(Bit#(1)) p_mdc      <- pad_out(i_mdio.mdc);
+    PadIn_ifc#(1)      p_uart_rx  <- pad_in(clk_200);
 
     //asynchronous at the pad, the UART synchronizes it
     rule r_uart_rx;
@@ -158,6 +172,7 @@ module [Module] mkPA200T#(
     
     interface mdio = i_mdio.mdio;
     interface gpio = i_gpio_pads.io;
+    interface mipi = i_cam.mipi;
 
     interface PA200T_RGMII_ifc rgmii;
         method txc      = use_udp ? i_udp.rgmii.txc     : 0;

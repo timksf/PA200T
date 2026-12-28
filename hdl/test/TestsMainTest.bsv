@@ -23,9 +23,10 @@ package TestsMainTest;
         PA200T_UART_ifc i_uart <- mkPA200T_UART;
         MdioAxiLite_ifc i_mdio <- mkMdioAxiLite;
 
-        // ETH needs the RGMII MAC (Verilog only), so it is left out like a NO_UDP build.
+        // ETH needs the RGMII MAC (Verilog only), so it is left out like a NO_UDP build, and so is the camera.
         // The traffic block is pure BSV; its streams loop back onto themselves.
         Axi4LiteSlaveFab_ifc#(32, 32) i_eth     <- mkPA200T_ErrorSlave;
+        Axi4LiteSlaveFab_ifc#(32, 32) i_cam     <- mkPA200T_ErrorSlave;
         UdpTrafficAxiLite_ifc i_traffic <- mkUdpTrafficAxiLite;
 
         mkConnection(i_traffic.tx_payload, i_traffic.rx_payload);
@@ -40,7 +41,8 @@ package TestsMainTest;
             axi4_lite_slave_fab(i_uart.s_rd, i_uart.s_wr),
             axi4_lite_slave_fab(i_mdio.s_rd, i_mdio.s_wr),
             i_eth,
-            axi4_lite_slave_fab(i_traffic.s_rd, i_traffic.s_wr)
+            axi4_lite_slave_fab(i_traffic.s_rd, i_traffic.s_wr),
+            i_cam
         );
 
         AXI4_Lite_Master_Rd#(32, 32) i_rd <- mkAXI4_Lite_Master_Rd(2);
@@ -171,7 +173,7 @@ package TestsMainTest;
             rd(mdio + 'h14, OKAY,   tagged Valid 8);
             rd('h0000_0008, OKAY,   tagged Valid 'h1234);       // no aliasing
             rd('h0000_2000, DECERR, tagged Invalid);            // ETH not built
-            rd('h0000_4000, DECERR, tagged Invalid);            // unmapped
+            rd('h0000_4000, DECERR, tagged Invalid);            // CAM not built
             rd('h0000_3000, OKAY,   tagged Valid 'h00010000);   // traffic VERSION, local offset 0
             rd('h0000_3010, OKAY,   tagged Valid 1472);         // TX_LENGTH default
             wr('h8000_1014, 0,      DECERR);                    // unmapped, high bits

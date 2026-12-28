@@ -3,3 +3,5 @@
 PA200T-Starlite
 vivado*
 .Xil/*
+# reference documents (vendor and MIPI specifications), not redistributed
+*.pdf

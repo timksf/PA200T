@@ -10,6 +10,10 @@ read_xdc [file join $constr_dir uart.xdc]
 read_xdc [file join $constr_dir jtag.xdc]
 read_xdc [file join $constr_dir mdio.xdc]
 read_xdc [file join $constr_dir rgmii.xdc]
+read_xdc [file join $constr_dir mipi.xdc]
+
+# ROM image of the OV5640 sequencer (bluei2c), $readmemh resolves it relative to the working directory
+file copy -force [file join $src_dir .. .. dep bluei2c seq ov5640.hex] [pwd]
 
 synth_design -top $top_module
 puts "Finished synth_design"
